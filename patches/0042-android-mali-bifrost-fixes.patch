@@ -1,19 +1,29 @@
 diff --git a/cmake/PortableKit.cmake b/cmake/PortableKit.cmake
-index a3c7b35..dd9569a 100644
+index a3c7b35..0a227fb 100644
 --- a/cmake/PortableKit.cmake
 +++ b/cmake/PortableKit.cmake
-@@ -343,21 +343,29 @@ function(portablekit_add_game target)
+@@ -341,23 +341,35 @@ function(portablekit_add_game target)
+         find_package(Python3 COMPONENTS Interpreter QUIET)
+         if(SDL3_FOUND AND Vulkan_FOUND AND PORTABLEKIT_GLSLANG AND Python3_Interpreter_FOUND)
              set(shader_inc "${CMAKE_CURRENT_BINARY_DIR}/generated_shaders/ge_shaders.inc")
-             set(shaders
-                 "kGeVertexShader=${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
+-            set(shaders
+-                "kGeVertexShader=${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
 -                "kGeRawVertexShader=GE_RAW_VERTICES@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
 -                "kGeCheckVertexShader=GE_RAW_VERTICES,GE_CHECK_DECODE@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
 -                "kGePlainFragmentShader=PORTABLEKIT_NO_DUAL_SOURCE_OUTPUT@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag")
-+                "kGePlainFragmentShader=PORTABLEKIT_NO_DUAL_SOURCE_OUTPUT,GE_ALPHA_TEST=0@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag"
-+                "kGePlainFragmentAlphaShader=PORTABLEKIT_NO_DUAL_SOURCE_OUTPUT,GE_ALPHA_TEST=1@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag")
-             if(NOT ANDROID)
-                 list(APPEND shaders
+-            if(NOT ANDROID)
+-                list(APPEND shaders
 -                    "kGeFragmentShader=${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag")
++            if(ANDROID)
++                set(shaders
++                    "kGeVertexShader=PORTABLEKIT_NO_CLIP_DISTANCE@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
++                    "kGePlainFragmentShader=PORTABLEKIT_NO_DUAL_SOURCE_OUTPUT,GE_ALPHA_TEST=0@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag"
++                    "kGePlainFragmentAlphaShader=PORTABLEKIT_NO_DUAL_SOURCE_OUTPUT,GE_ALPHA_TEST=1@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag")
++            else()
++                set(shaders
++                    "kGeVertexShader=${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
++                    "kGePlainFragmentShader=PORTABLEKIT_NO_DUAL_SOURCE_OUTPUT,GE_ALPHA_TEST=0@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag"
++                    "kGePlainFragmentAlphaShader=PORTABLEKIT_NO_DUAL_SOURCE_OUTPUT,GE_ALPHA_TEST=1@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag"
 +                    "kGeRawVertexShader=GE_RAW_VERTICES@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
 +                    "kGeCheckVertexShader=GE_RAW_VERTICES,GE_CHECK_DECODE@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
 +                    "kGeFragmentShader=GE_ALPHA_TEST=0@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag"
@@ -39,7 +49,7 @@ index a3c7b35..dd9569a 100644
              set(shader_embed_command
                  "${Python3_EXECUTABLE}" "${PORTABLEKIT_ROOT}/tools/embed_shaders.py" "${PORTABLEKIT_GLSLANG}" "${shader_inc}"
                  ${shaders})
-@@ -367,16 +375,14 @@ function(portablekit_add_game target)
+@@ -367,16 +379,14 @@ function(portablekit_add_game target)
                      COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated_shaders"
                      COMMAND ${CMAKE_COMMAND} -E env "PORTABLEKIT_GLSLANG_FLAGS=--target-env vulkan1.1 -Os"
                              ${shader_embed_command}
@@ -170,8 +180,65 @@ index 6d4e3d2..cec028c 100644
      out_source_alpha = vec4(color.a);
      out_color = written(color);
  }
+diff --git a/host/gpu/shaders/ge.vert b/host/gpu/shaders/ge.vert
+index d9882e8..94b2fda 100644
+--- a/host/gpu/shaders/ge.vert
++++ b/host/gpu/shaders/ge.vert
+@@ -171,11 +171,10 @@ layout(location = 4) flat out vec4 frag_uv_rect;
+ // (texture_params.x bit 4); 1 otherwise.
+ layout(location = 5) out float frag_q;
+ 
+-// CLIPENABLE's depth clamp (patch 0013), for transformed draws with
+-// CLIPENABLE on: the near plane and MINZ/MAXZ are these three clip distances
+-// (the pipeline also has depthClampEnable). Every other draw keeps them at 1.
++#ifndef PORTABLEKIT_NO_CLIP_DISTANCE
+ layout(constant_id = 0) const bool kDepthClamp = false;
+ out float gl_ClipDistance[3];
++#endif
+ 
+ layout(push_constant) uniform Push {
+     mat4 transform;      // WVP, or identity for through vertices
+@@ -347,9 +346,11 @@ void main() {
+     frag_uv_rect = vec4(-1e30, -1e30, 1e30, 1e30);
+     bool placed = (int(push.texture_params.x + 0.5) & kPlaced) != 0;
+     if (placed) frag_uv_rect = object.uv_remap;
++#ifndef PORTABLEKIT_NO_CLIP_DISTANCE
+     gl_ClipDistance[0] = 1.0;
+     gl_ClipDistance[1] = 1.0;
+     gl_ClipDistance[2] = 1.0;
++#endif
+     if (push.viewport.z > 0.5) {
+         vec4 rect = vec4(in_normal.xy, in_normal.z, in_position.w);
+         if (!placed)
+@@ -367,17 +368,8 @@ void main() {
+             frag_fog = (dot(push.view_z, vec4(in_position.xyz, 1.0)) + lighting.fog.x) * lighting.fog.y;
+         if ((int(push.texture_params.x + 0.5) & 8) != 0) map_texture();
+         vec4 clip = push.transform * vec4(in_position.xyz, 1.0);
++#ifndef PORTABLEKIT_NO_CLIP_DISTANCE
+         if (kDepthClamp) {
+-            // CLIPENABLE on (PPSSPP's hardware notes, "Z Clipper", "Clipping
+-            // enabled", "MinZ and MaxZ", "Z Clamp"; ge.metal's rule): the GE
+-            // clips at the near plane (z = -w) only, clamps each vertex's
+-            // screen z to 0..65535 before it is interpolated, and leaves the
+-            // far side to the per-pixel MINZ/MAXZ test. The pipeline does not
+-            // clip z (depthClampEnable, a viewport of 0..1); the near plane
+-            // and MINZ/MAXZ are clip distances on the screen z, which, like
+-            // the depth, is linear across the screen. zw is that z times w; a
+-            // vertex behind the near plane keeps it unclamped, so the near
+-            // plane's clipper interpolates it as the GE does.
+             float zw = clip.z * lighting.depth.x + clip.w * lighting.depth.y;
+             if (clip.w > 0.0 && clip.z >= -clip.w) zw = clamp(zw, 0.0, 65535.0 * clip.w);
+             gl_ClipDistance[0] = clip.z + clip.w;
+@@ -386,6 +378,7 @@ void main() {
+             gl_Position = vec4(clip.xy, zw / 65535.0, clip.w);
+             return;
+         }
++#endif
+         // PSP clip space follows OpenGL with z in [-w, w]; Vulkan clips against
+         // [0, w], so without this remap the near half of every frustum is lost.
+         // The PSP viewport's z scale and offset are folded into the Vulkan
 diff --git a/host/gpu/vulkan_renderer.cpp b/host/gpu/vulkan_renderer.cpp
-index b3bb2de..55605d3 100644
+index b3bb2de..27027ae 100644
 --- a/host/gpu/vulkan_renderer.cpp
 +++ b/host/gpu/vulkan_renderer.cpp
 @@ -719,7 +719,9 @@ struct VulkanRenderer::Impl : host::SdlPad {
@@ -261,7 +328,24 @@ index b3bb2de..55605d3 100644
      for (std::uint32_t i = 0; i < fragment_entries.size(); ++i)
          fragment_entries[i] = {i, i * 4u, sizeof(std::uint32_t)};
      VkSpecializationInfo specialization{};
-@@ -5300,7 +5314,12 @@ VkPipeline VulkanRenderer::Impl::create_pipeline(const PipelineKey &key) const {
+@@ -5276,7 +5290,7 @@ VkPipeline VulkanRenderer::Impl::create_pipeline(const PipelineKey &key) const {
+     specialization.dataSize = sizeof(fragment_constants);
+     specialization.pData = fragment_constants.data();
+     stages[1].pSpecializationInfo = &specialization;
+-    // kDepthClamp in ge.vert.
++#if !defined(__ANDROID__)
+     const VkBool32 depth_clamp_constant = key.depth_clamp ? VK_TRUE : VK_FALSE;
+     const VkSpecializationMapEntry depth_clamp_entry{0u, 0u, sizeof(VkBool32)};
+     VkSpecializationInfo vertex_specialization{};
+@@ -5285,6 +5299,7 @@ VkPipeline VulkanRenderer::Impl::create_pipeline(const PipelineKey &key) const {
+     vertex_specialization.dataSize = sizeof(depth_clamp_constant);
+     vertex_specialization.pData = &depth_clamp_constant;
+     stages[0].pSpecializationInfo = &vertex_specialization;
++#endif
+ 
+     VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+     info.stageCount = static_cast<std::uint32_t>(stages.size());
+@@ -5300,7 +5315,12 @@ VkPipeline VulkanRenderer::Impl::create_pipeline(const PipelineKey &key) const {
      info.layout = pipeline_layout;
      info.renderPass = render_pass;
      VkPipeline pipeline{};
@@ -275,7 +359,7 @@ index b3bb2de..55605d3 100644
          return VK_NULL_HANDLE;
      return pipeline;
  }
-@@ -6016,6 +6035,9 @@ void VulkanRenderer::upload_frame(std::uint32_t display_address, const std::uint
+@@ -6016,6 +6036,9 @@ void VulkanRenderer::upload_frame(std::uint32_t display_address, const std::uint
  
  bool VulkanRenderer::gpu_decode() const {
      if (!impl_ || !impl_->ready || !impl_->gpu_decode_available) return false;
@@ -285,7 +369,7 @@ index b3bb2de..55605d3 100644
      // Off unless <prefix>_GPU_DECODE=1 asks for it: on the Steam Deck (radv)
      // the raw vertex path hung the GPU (ring gfx timeout) at the character
      // select screen, and the CPU decode did not. Also off for the paths and
-@@ -6053,7 +6075,11 @@ void VulkanRenderer::submit(const DrawCall &call, const GuestMemory &memory) {
+@@ -6053,7 +6076,11 @@ void VulkanRenderer::submit(const DrawCall &call, const GuestMemory &memory) {
          impl.poll_presents(std::chrono::steady_clock::now(), false, false);
      // GPU vertex decode: the draw carries the guest's vertex bytes instead of
      // decoded vertices (GeState::set_raw_vertices).
@@ -297,7 +381,7 @@ index b3bb2de..55605d3 100644
      if (call.vertices.empty() && !raw) return;
  
      // Everything becomes a triangle list; sprites expand to two triangles.
-@@ -8917,13 +8943,18 @@ void VulkanRenderer::shutdown() {
+@@ -8917,13 +8944,18 @@ void VulkanRenderer::shutdown() {
      vkDestroyDescriptorSetLayout(impl.device, impl.input_layout, nullptr);
      vkDestroyPipelineLayout(impl.device, impl.pipeline_layout, nullptr);
      vkDestroyShaderModule(impl.device, impl.vertex_shader, nullptr);
