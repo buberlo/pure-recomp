@@ -1,0 +1,28 @@
+diff --git a/cmake/PortableKit.cmake b/cmake/PortableKit.cmake
+index beede5d..bd54651 100644
+--- a/cmake/PortableKit.cmake
++++ b/cmake/PortableKit.cmake
+@@ -317,7 +317,23 @@ function(portablekit_add_game target)
+     set(renderer_sources)
+     if(PORTABLEKIT_RENDERER)
+         find_package(SDL3 QUIET)
++        if(NOT SDL3_FOUND AND TARGET SDL3::SDL3)
++            set(SDL3_FOUND TRUE)
++        elseif(NOT SDL3_FOUND AND TARGET SDL3::SDL3-shared)
++            add_library(SDL3::SDL3 ALIAS SDL3::SDL3-shared)
++            set(SDL3_FOUND TRUE)
++        endif()
+         find_package(Vulkan QUIET)
++        if(NOT Vulkan_FOUND AND ANDROID)
++            find_library(PORTABLEKIT_VULKAN_LIB NAMES vulkan)
++            if(PORTABLEKIT_VULKAN_LIB)
++                if(NOT TARGET Vulkan::Vulkan)
++                    add_library(Vulkan::Vulkan SHARED IMPORTED GLOBAL)
++                    set_target_properties(Vulkan::Vulkan PROPERTIES IMPORTED_LOCATION "${PORTABLEKIT_VULKAN_LIB}")
++                endif()
++                set(Vulkan_FOUND TRUE)
++            endif()
++        endif()
+         find_program(PORTABLEKIT_GLSLANG NAMES glslangValidator glslang)
+         # The interpreter by what CMake finds rather than by the name python3:
+         # a Windows install from python.org has no python3.exe, and the name

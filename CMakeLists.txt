@@ -16,6 +16,9 @@ if(APPLE)
         src/host/metal_shell.mm third_party/imgui_metal/imgui_impl_metal.mm)
 else()
     set(platform_sources)
+    if(ANDROID)
+        list(APPEND platform_sources src/host/android_seed.cpp)
+    endif()
 endif()
 
 # Our profile. PROFILE_DIR is the repo root, so the corpus lives in generated/ and the player's files in game/

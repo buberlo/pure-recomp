@@ -25,14 +25,19 @@
 // unset (patch 0037-perf-log-switch), so the per-second [perf] line is in the log with the overlay off. Every run then
 // prints the `[pure] host:` banner: the version, the OS, the CPU and the memory.
 #include "../tools/ge_replay.hpp"
+#if defined(PORTABLEKIT_ANDROID_APP)
+#include "android_seed.hpp"
+#endif
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 #if defined(PORTABLEKIT_HAS_SDL)
 #include <SDL3/SDL.h>
@@ -243,6 +248,30 @@ int main(int argc, char **argv) {
     set_default("PURE_GE_BACKEND", "models");
 #else
     set_default("PURE_GE_BACKEND", platform);
+#endif
+#if defined(PORTABLEKIT_ANDROID_APP)
+    set_default("PURE_SHELL", "vulkan");
+    bool has_install = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::string_view(argv[i]) == "--install") {
+            has_install = true;
+            break;
+        }
+    }
+    if (!has_install) {
+        if (const std::optional<std::filesystem::path> seed = pure::android::discovered_iso()) {
+            std::vector<std::string> args;
+            args.reserve(static_cast<std::size_t>(argc) + 2u);
+            args.emplace_back(argv[0]);
+            args.emplace_back("--install");
+            args.push_back(seed->string());
+            for (int i = 1; i < argc; ++i) args.emplace_back(argv[i]);
+            std::vector<char *> patched;
+            patched.reserve(args.size());
+            for (std::string &arg : args) patched.push_back(arg.data());
+            return portablekit_main(static_cast<int>(patched.size()), patched.data());
+        }
+    }
 #endif
     return portablekit_main(argc, argv);
 }

@@ -1,0 +1,53 @@
+diff --git a/cmake/PortableKit.cmake b/cmake/PortableKit.cmake
+index fb55e67..bd54651 100644
+--- a/cmake/PortableKit.cmake
++++ b/cmake/PortableKit.cmake
+@@ -476,6 +476,16 @@ inline constexpr const char *kBuildLabel = \"${PORTABLEKIT_BUILD_LABEL}\";
+             add_custom_command(TARGET ${target} POST_BUILD
+                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                         "$<TARGET_FILE:SDL3::SDL3-shared>" "$<TARGET_FILE_DIR:${target}>")
++        elseif(ANDROID AND TARGET SDL3::SDL3-shared)
++            add_custom_command(TARGET ${target} POST_BUILD
++                COMMAND ${CMAKE_COMMAND} -E copy_if_different
++                        "$<TARGET_FILE:SDL3::SDL3-shared>" "$<TARGET_FILE_DIR:${target}>")
++            if(PORTABLEKIT_HAS_FFMPEG)
++                add_custom_command(TARGET ${target} POST_BUILD
++                    COMMAND ${CMAKE_COMMAND} -E copy_directory
++                            "${CMAKE_BINARY_DIR}/bin/lib"
++                            "$<TARGET_FILE_DIR:${target}>")
++            endif()
+         endif()
+     endif()
+     target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated_version")
+diff --git a/host/platform/android_app.cpp b/host/platform/android_app.cpp
+index f5c6539..721bdf3 100644
+--- a/host/platform/android_app.cpp
++++ b/host/platform/android_app.cpp
+@@ -12,6 +12,11 @@
+ 
+ #include <pthread.h>
+ 
++#if defined(__ANDROID__)
++#include <sched.h>
++#include <unistd.h>
++#endif
++
+ #include <cstdint>
+ #include <cstdio>
+ #include <filesystem>
+@@ -32,6 +37,15 @@ struct Launch {
+ 
+ void *run_game(void *argument) {
+     auto *launch = static_cast<Launch *>(argument);
++#if defined(__ANDROID__)
++    if (portablekit::env("NO_BIG_CORE_AFFINITY") == nullptr) {
++        cpu_set_t mask;
++        CPU_ZERO(&mask);
++        CPU_SET(0, &mask);
++        CPU_SET(1, &mask);
++        sched_setaffinity(gettid(), sizeof(mask), &mask);
++    }
++#endif
+     launch->result = portablekit_main(launch->argc, launch->argv);
+     return nullptr;
+ }
