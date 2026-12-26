@@ -91,6 +91,7 @@ On Android, `dualSrcBlend` and `robustBufferAccess` stay off (Mali-G52 crashes i
 | `patches/0039-android-sdl-vulkan-discovery.patch` | SDL/Vulkan discovery for NDK Gradle builds |
 | `patches/0040-android-thread-affinity-sched.patch` | JNI library packaging + big-core affinity |
 | `patches/0041-android-mali-vulkan-shaders.patch` | Mali-safe GE shaders and Vulkan feature gating |
+| `patches/0042-android-mali-bifrost-fixes.patch` | Bifrost shader UBO match, alpha-test variants, no IDVS raw path |
 
 ## macOS example (Konrad’s MBP)
 

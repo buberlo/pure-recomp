@@ -1,0 +1,282 @@
+diff --git a/cmake/PortableKit.cmake b/cmake/PortableKit.cmake
+index a3c7b35..8b637a8 100644
+--- a/cmake/PortableKit.cmake
++++ b/cmake/PortableKit.cmake
+@@ -343,12 +343,14 @@ function(portablekit_add_game target)
+             set(shader_inc "${CMAKE_CURRENT_BINARY_DIR}/generated_shaders/ge_shaders.inc")
+             set(shaders
+                 "kGeVertexShader=${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
+-                "kGeRawVertexShader=GE_RAW_VERTICES@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
+-                "kGeCheckVertexShader=GE_RAW_VERTICES,GE_CHECK_DECODE@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
+-                "kGePlainFragmentShader=PORTABLEKIT_NO_DUAL_SOURCE_OUTPUT@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag")
++                "kGePlainFragmentShader=PORTABLEKIT_NO_DUAL_SOURCE_OUTPUT,GE_ALPHA_TEST=0@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag"
++                "kGePlainFragmentAlphaShader=PORTABLEKIT_NO_DUAL_SOURCE_OUTPUT,GE_ALPHA_TEST=1@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag")
+             if(NOT ANDROID)
+                 list(APPEND shaders
+-                    "kGeFragmentShader=${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag")
++                    "kGeRawVertexShader=GE_RAW_VERTICES@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
++                    "kGeCheckVertexShader=GE_RAW_VERTICES,GE_CHECK_DECODE@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
++                    "kGeFragmentShader=GE_ALPHA_TEST=0@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag"
++                    "kGeFragmentAlphaShader=GE_ALPHA_TEST=1@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag")
+             endif()
+             if(ANDROID)
+                 list(APPEND shaders
+diff --git a/host/gpu/shaders/ge.frag b/host/gpu/shaders/ge.frag
+index 6d4e3d2..cec028c 100644
+--- a/host/gpu/shaders/ge.frag
++++ b/host/gpu/shaders/ge.frag
+@@ -15,19 +15,10 @@ layout(location = 0, index = 1) out vec4 out_source_alpha;
+ 
+ layout(set = 0, binding = 0) uniform sampler2D guest_texture;
+ 
+-// False for pipelines of draws without an alpha test, or with ALWAYS
+-// (texture_params.w 1): the discard below is then compiled out, so tiled GPUs
+-// keep their early depth test and hidden surface removal for them.
+-layout(constant_id = 0) const bool kAlphaTest = true;
+-
+-// The GE's colour test (COLORTESTENABLE, COLORTEST, COLORREF, COLORTESTMASK;
+-// patch 0013): the function (0 NEVER, 1 ALWAYS, 2 EQUAL, 3 NOTEQUAL), the
+-// reference and the mask, colours as 0x00BBGGRR. kColorTest is false for
+-// draws without the test or with ALWAYS, which compiles the discard out.
+-layout(constant_id = 1) const bool kColorTest = false;
+-layout(constant_id = 2) const uint kColorFunction = 1u;
+-layout(constant_id = 3) const uint kColorReference = 0u;
+-layout(constant_id = 4) const uint kColorMask = 0x00FFFFFFu;
++layout(constant_id = 0) const bool kColorTest = false;
++layout(constant_id = 1) const uint kColorFunction = 1u;
++layout(constant_id = 2) const uint kColorReference = 0u;
++layout(constant_id = 3) const uint kColorMask = 0x00FFFFFFu;
+ 
+ // A draw into a 16-bit target (patch 0014; the Metal backend's
+ // ge_fragment_16): kSixteen is 0 for an 8888 target, else 1 + the format (1
+@@ -37,18 +28,18 @@ layout(constant_id = 4) const uint kColorMask = 0x00FFFFFFu;
+ // pipeline does not blend. kDither adds the matrix's offset: DITH0 and DITH1
+ // in kDitherRows01, DITH2 and DITH3 in kDitherRows23, 16 bits each. A PSP
+ // pixel is kPixelScaleX by kPixelScaleY of the target's pixels.
+-layout(constant_id = 5) const uint kSixteen = 0u;
+-layout(constant_id = 6) const bool kDither = false;
+-layout(constant_id = 7) const uint kDitherRows01 = 0u;
+-layout(constant_id = 8) const uint kDitherRows23 = 0u;
+-layout(constant_id = 9) const bool kShaderBlend = false;
+-layout(constant_id = 10) const uint kSourceFactor = 0u;
+-layout(constant_id = 11) const uint kDestinationFactor = 0u;
+-layout(constant_id = 12) const uint kEquation = 0u;
+-layout(constant_id = 13) const uint kFixSource = 0u;
+-layout(constant_id = 14) const uint kFixDestination = 0u;
+-layout(constant_id = 15) const float kPixelScaleX = 1.0;
+-layout(constant_id = 16) const float kPixelScaleY = 1.0;
++layout(constant_id = 4) const uint kSixteen = 0u;
++layout(constant_id = 5) const bool kDither = false;
++layout(constant_id = 6) const uint kDitherRows01 = 0u;
++layout(constant_id = 7) const uint kDitherRows23 = 0u;
++layout(constant_id = 8) const bool kShaderBlend = false;
++layout(constant_id = 9) const uint kSourceFactor = 0u;
++layout(constant_id = 10) const uint kDestinationFactor = 0u;
++layout(constant_id = 11) const uint kEquation = 0u;
++layout(constant_id = 12) const uint kFixSource = 0u;
++layout(constant_id = 13) const uint kFixDestination = 0u;
++layout(constant_id = 14) const float kPixelScaleX = 1.0;
++layout(constant_id = 15) const float kPixelScaleY = 1.0;
+ 
+ // The target's colour: the render pass's colour attachment is also its input
+ // attachment (vulkan_renderer.cpp), bound for every pass.
+@@ -69,11 +60,18 @@ const int kPlaced = 1 << 20;
+ // sampled at mip_lod's level through the coordinates' own gradients.
+ const int kDetail = 1 << 21;
+ 
+-// Only the fog colour is read here; the block is described in ge.vert.
+ layout(set = 1, binding = 0) uniform Environment {
+     vec4 ambient;
+     vec4 fog;
+     vec4 fog_color;
++    vec4 light_position[4];
++    vec4 light_direction[4];
++    vec4 light_attenuation[4];
++    vec4 light_spot[4];
++    vec4 light_ambient[4];
++    vec4 light_diffuse[4];
++    vec4 light_specular[4];
++    vec4 depth;
+ } lighting;
+ 
+ // What the target stores. Its alpha is the PSP's stencil: with viewport.w bit
+@@ -279,21 +277,12 @@ void main() {
+         if (!passed) discard;
+     }
+ 
+-    // PSP alpha test, evaluated per fragment. The function is the GE's own
+-    // number, as for the depth test: 0 NEVER, 1 ALWAYS, then EQUAL, NOTEQUAL,
+-    // LESS, LEQUAL, GREATER, GEQUAL. Reading 1 as "never" discarded every
+-    // draw that enables the test with ALWAYS, which a game can do for most of
+-    // its world.
+-    if (!kAlphaTest) {
+-        out_source_alpha = vec4(color.a);
+-        out_color = written(color);
+-        return;
+-    }
++#if GE_ALPHA_TEST
+     int alpha_function = int(push.texture_params.w + 0.5);
+     float reference = push.texture_params.z / 255.0;
+     float alpha = color.a;
+     bool passed = true;
+-    if (alpha_function == 0) passed = false;                     // never
++    if (alpha_function == 0) passed = false;
+     else if (alpha_function == 2) passed = abs(alpha - reference) < 0.002;
+     else if (alpha_function == 3) passed = abs(alpha - reference) >= 0.002;
+     else if (alpha_function == 4) passed = alpha < reference;
+@@ -301,7 +290,7 @@ void main() {
+     else if (alpha_function == 6) passed = alpha > reference;
+     else if (alpha_function == 7) passed = alpha >= reference;
+     if (!passed) discard;
+-
++#endif
+     out_source_alpha = vec4(color.a);
+     out_color = written(color);
+ }
+diff --git a/host/gpu/vulkan_renderer.cpp b/host/gpu/vulkan_renderer.cpp
+index b3bb2de..55605d3 100644
+--- a/host/gpu/vulkan_renderer.cpp
++++ b/host/gpu/vulkan_renderer.cpp
+@@ -719,7 +719,9 @@ struct VulkanRenderer::Impl : host::SdlPad {
+     // Dual-source blending (the dualSrcBlend feature; <prefix>_NO_DUAL_SOURCE
+     // turns it off): the fragment shader as compiled, for kAlphaDual.
+     bool dual_source{};
++    VkShaderModule fragment_alpha_shader{};
+     VkShaderModule dual_fragment_shader{};
++    VkShaderModule dual_fragment_alpha_shader{};
+     // CLIPENABLE's depth clamp (patch 0013): the depthClamp and
+     // shaderClipDistance features, both on.
+     bool depth_clamp{};
+@@ -2615,16 +2617,22 @@ bool VulkanRenderer::initialize(const RendererConfig &config, std::string &error
+         return check(vkCreateShaderModule(impl.device, &info, nullptr, &module), "vkCreateShaderModule", error);
+     };
+     if (!create_shader(kGeVertexShader, sizeof(kGeVertexShader), impl.vertex_shader)) return false;
++#if !defined(__ANDROID__)
+     if (impl.check_gpu_decode) {
+         if (!create_shader(kGeCheckVertexShader, sizeof(kGeCheckVertexShader), impl.raw_vertex_shader)) return false;
+     } else if (!create_shader(kGeRawVertexShader, sizeof(kGeRawVertexShader), impl.raw_vertex_shader)) {
+         return false;
+     }
++#endif
+     if (!create_shader(kGePlainFragmentShader, sizeof(kGePlainFragmentShader), impl.fragment_shader)) return false;
+-#if !defined(__ANDROID__)
+-    if (impl.dual_source &&
+-        !create_shader(kGeFragmentShader, sizeof(kGeFragmentShader), impl.dual_fragment_shader))
++    if (!create_shader(kGePlainFragmentAlphaShader, sizeof(kGePlainFragmentAlphaShader), impl.fragment_alpha_shader))
+         return false;
++#if !defined(__ANDROID__)
++    if (impl.dual_source) {
++        if (!create_shader(kGeFragmentShader, sizeof(kGeFragmentShader), impl.dual_fragment_shader)) return false;
++        if (!create_shader(kGeFragmentAlphaShader, sizeof(kGeFragmentAlphaShader), impl.dual_fragment_alpha_shader))
++            return false;
++    }
+ #endif
+ 
+     VkDescriptorSetLayoutBinding binding{};
+@@ -4889,6 +4897,9 @@ VkDescriptorSet VulkanRenderer::Impl::framebuffer_descriptor(Target &target, boo
+ }
+ 
+ void VulkanRenderer::Impl::load_pipeline_cache() {
++#if defined(__ANDROID__)
++    return;
++#endif
+     if (portablekit::env("NO_PIPELINE_CACHE") != nullptr) {
+         std::cout << "[render] pipeline cache off (" << portablekit::env_name("NO_PIPELINE_CACHE") << ")\n";
+         return;
+@@ -5161,7 +5172,15 @@ VkPipeline VulkanRenderer::Impl::create_pipeline(const PipelineKey &key) const {
+     stages[0].pName = "main";
+     stages[1] = stages[0];
+     stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+-    stages[1].module = key.alpha_blend == kAlphaDual ? dual_fragment_shader : fragment_shader;
++    if (key.alpha_blend == kAlphaDual) {
++#if defined(__ANDROID__)
++        stages[1].module = VK_NULL_HANDLE;
++#else
++        stages[1].module = key.alpha_test ? dual_fragment_alpha_shader : dual_fragment_shader;
++#endif
++    } else {
++        stages[1].module = key.alpha_test ? fragment_alpha_shader : fragment_shader;
++    }
+     // A key saved by a run with dual-source blending or the stencil
+     // attachment, prewarmed in a run without it (prewarm_pipelines).
+     if (stages[1].module == VK_NULL_HANDLE || (key.stencil != 0u && !stencil_buffer) ||
+@@ -5257,17 +5276,12 @@ VkPipeline VulkanRenderer::Impl::create_pipeline(const PipelineKey &key) const {
+     blend.attachmentCount = 1u;
+     blend.pAttachments = &blend_attachment;
+ 
+-    // kAlphaTest, kColorTest and the colour test's function, reference and
+-    // mask in ge.frag; then a 16-bit target's (patch 0014): kSixteen,
+-    // kDither, the dither rows, kShaderBlend, the GE's factors and equation,
+-    // the FIX colours and the pixel scale (float bits).
+-    const std::array<std::uint32_t, 17> fragment_constants{
+-        key.alpha_test ? VK_TRUE : VK_FALSE, key.color_test != 0u ? VK_TRUE : VK_FALSE, key.color_test >> 1u,
+-        key.color_reference, key.color_test_mask, key.sixteen, key.dither ? VK_TRUE : VK_FALSE,
+-        key.dither_rows[0], key.dither_rows[1], key.sixteen != 0u && key.blend ? VK_TRUE : VK_FALSE,
+-        key.source_factor, key.destination_factor, key.equation, key.fix_source, key.fix_destination,
+-        key.pixel_scale[0], key.pixel_scale[1]};
+-    std::array<VkSpecializationMapEntry, 17> fragment_entries{};
++    const std::array<std::uint32_t, 16> fragment_constants{
++        key.color_test != 0u ? VK_TRUE : VK_FALSE, key.color_test >> 1u, key.color_reference, key.color_test_mask,
++        key.sixteen, key.dither ? VK_TRUE : VK_FALSE, key.dither_rows[0], key.dither_rows[1],
++        key.sixteen != 0u && key.blend ? VK_TRUE : VK_FALSE, key.source_factor, key.destination_factor, key.equation,
++        key.fix_source, key.fix_destination, key.pixel_scale[0], key.pixel_scale[1]};
++    std::array<VkSpecializationMapEntry, 16> fragment_entries{};
+     for (std::uint32_t i = 0; i < fragment_entries.size(); ++i)
+         fragment_entries[i] = {i, i * 4u, sizeof(std::uint32_t)};
+     VkSpecializationInfo specialization{};
+@@ -5300,7 +5314,12 @@ VkPipeline VulkanRenderer::Impl::create_pipeline(const PipelineKey &key) const {
+     info.layout = pipeline_layout;
+     info.renderPass = render_pass;
+     VkPipeline pipeline{};
+-    if (vkCreateGraphicsPipelines(device, pipeline_cache, 1u, &info, nullptr, &pipeline) != VK_SUCCESS)
++#if defined(__ANDROID__)
++    const VkPipelineCache create_cache = VK_NULL_HANDLE;
++#else
++    const VkPipelineCache create_cache = pipeline_cache;
++#endif
++    if (vkCreateGraphicsPipelines(device, create_cache, 1u, &info, nullptr, &pipeline) != VK_SUCCESS)
+         return VK_NULL_HANDLE;
+     return pipeline;
+ }
+@@ -6016,6 +6035,9 @@ void VulkanRenderer::upload_frame(std::uint32_t display_address, const std::uint
+ 
+ bool VulkanRenderer::gpu_decode() const {
+     if (!impl_ || !impl_->ready || !impl_->gpu_decode_available) return false;
++#if defined(__ANDROID__)
++    return false;
++#endif
+     // Off unless <prefix>_GPU_DECODE=1 asks for it: on the Steam Deck (radv)
+     // the raw vertex path hung the GPU (ring gfx timeout) at the character
+     // select screen, and the CPU decode did not. Also off for the paths and
+@@ -6053,7 +6075,11 @@ void VulkanRenderer::submit(const DrawCall &call, const GuestMemory &memory) {
+         impl.poll_presents(std::chrono::steady_clock::now(), false, false);
+     // GPU vertex decode: the draw carries the guest's vertex bytes instead of
+     // decoded vertices (GeState::set_raw_vertices).
++#if defined(__ANDROID__)
++    const bool raw = false;
++#else
+     const bool raw = call.raw_vertices != nullptr;
++#endif
+     if (call.vertices.empty() && !raw) return;
+ 
+     // Everything becomes a triangle list; sprites expand to two triangles.
+@@ -8917,13 +8943,18 @@ void VulkanRenderer::shutdown() {
+     vkDestroyDescriptorSetLayout(impl.device, impl.input_layout, nullptr);
+     vkDestroyPipelineLayout(impl.device, impl.pipeline_layout, nullptr);
+     vkDestroyShaderModule(impl.device, impl.vertex_shader, nullptr);
+-    vkDestroyShaderModule(impl.device, impl.raw_vertex_shader, nullptr);
++    if (impl.raw_vertex_shader != VK_NULL_HANDLE)
++        vkDestroyShaderModule(impl.device, impl.raw_vertex_shader, nullptr);
++    if (impl.fragment_alpha_shader != VK_NULL_HANDLE)
++        vkDestroyShaderModule(impl.device, impl.fragment_alpha_shader, nullptr);
+     if (impl.check_mapped != nullptr) vkUnmapMemory(impl.device, impl.check_memory);
+     vkDestroyBuffer(impl.device, impl.check_buffer, nullptr);
+     vkFreeMemory(impl.device, impl.check_memory, nullptr);
+     vkDestroyShaderModule(impl.device, impl.fragment_shader, nullptr);
+     if (impl.dual_fragment_shader != VK_NULL_HANDLE)
+         vkDestroyShaderModule(impl.device, impl.dual_fragment_shader, nullptr);
++    if (impl.dual_fragment_alpha_shader != VK_NULL_HANDLE)
++        vkDestroyShaderModule(impl.device, impl.dual_fragment_alpha_shader, nullptr);
+     for (VkFence fence : impl.present_fences) vkDestroyFence(impl.device, fence, nullptr);
+     if (impl.present_timer != VK_NULL_HANDLE) vkDestroyQueryPool(impl.device, impl.present_timer, nullptr);
+     vkDestroyRenderPass(impl.device, impl.render_pass, nullptr);
