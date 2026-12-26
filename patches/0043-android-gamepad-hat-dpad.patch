@@ -1,23 +1,61 @@
 diff --git a/host/shell/sdl_pad.cpp b/host/shell/sdl_pad.cpp
-index b381f84..dd74465 100644
+index b381f84..32b9ea3 100644
 --- a/host/shell/sdl_pad.cpp
 +++ b/host/shell/sdl_pad.cpp
-@@ -55,6 +55,14 @@ void read_gamepad(SDL_Gamepad *device, PadState &pad, int &analog_x, int &analog
+@@ -46,6 +46,20 @@ static_assert(static_cast<int>(GamepadAxis::LeftTrigger) == SDL_GAMEPAD_AXIS_LEF
+ static_assert(static_cast<int>(GamepadAxis::RightTrigger) == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+ static_assert(kGamepadAxes == SDL_GAMEPAD_AXIS_COUNT);
+ 
++#if defined(__ANDROID__)
++void ensure_android_gamepad_mappings() {
++    static bool added = false;
++    if (added) return;
++    added = true;
++    constexpr const char *kRetrogameJoypad =
++        "0500f3dc4b48000001110000ffff3f00,retrogame_joypad,a:b0,b:b1,x:b2,y:b3,back:b4,guide:b5,start:b6,"
++        "leftstick:b7,rightstick:b8,leftshoulder:b9,rightshoulder:b10,dpup:-a7,dpdown:+a7,dpleft:-a6,"
++        "dpright:+a6,leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:a4,righttrigger:a5,platform:Android,";
++    if (SDL_AddGamepadMapping(kRetrogameJoypad) < 0)
++        std::cout << "[pad] SDL_AddGamepadMapping failed: " << SDL_GetError() << "\n";
++}
++#endif
++
+ void read_gamepad(SDL_Gamepad *device, PadState &pad, int &analog_x, int &analog_y) {
+     read_gamepad(
+         [device](GamepadButton button) { return SDL_GetGamepadButton(device, static_cast<SDL_GamepadButton>(button)); },
+@@ -55,9 +69,31 @@ void read_gamepad(SDL_Gamepad *device, PadState &pad, int &analog_x, int &analog
                  1.0f);
          },
          pad, analog_x, analog_y);
 +    SDL_Joystick *joy = SDL_GetGamepadJoystick(device);
-+    if (joy != nullptr && SDL_GetNumJoystickHats(joy) > 0) {
++    if (joy == nullptr) return;
++    if (SDL_GetNumJoystickHats(joy) > 0) {
 +        const Uint8 hat = SDL_GetJoystickHat(joy, 0);
 +        if ((hat & SDL_HAT_UP) != 0) pad.buttons |= 0x0010u;
 +        if ((hat & SDL_HAT_RIGHT) != 0) pad.buttons |= 0x0020u;
 +        if ((hat & SDL_HAT_DOWN) != 0) pad.buttons |= 0x0040u;
 +        if ((hat & SDL_HAT_LEFT) != 0) pad.buttons |= 0x0080u;
 +    }
++#if defined(__ANDROID__)
++    if (SDL_GetNumJoystickAxes(joy) >= 8) {
++        const Sint16 hat_x = SDL_GetJoystickAxis(joy, 6);
++        const Sint16 hat_y = SDL_GetJoystickAxis(joy, 7);
++        if (hat_x < -16000) pad.buttons |= 0x0080u;
++        if (hat_x > 16000) pad.buttons |= 0x0020u;
++        if (hat_y < -16000) pad.buttons |= 0x0010u;
++        if (hat_y > 16000) pad.buttons |= 0x0040u;
++    }
++#endif
  }
  
  void SdlPad::open_gamepad(SDL_JoystickID id) {
-@@ -95,6 +103,14 @@ void SdlPad::open_gamepad(SDL_JoystickID id) {
++#if defined(__ANDROID__)
++    ensure_android_gamepad_mappings();
++#endif
+     if (gamepad != nullptr) {
+         // The virtual pad of <prefix>_INPUT_SCRIPT takes over from a real
+         // one, so a controller within reach does not steal a scripted run.
+@@ -95,9 +131,20 @@ void SdlPad::open_gamepad(SDL_JoystickID id) {
                    : tuning.right_stick_mode == settings::RightStick::Camera ? "as camera"
                                                                              : "off")
                << "\n";
@@ -32,3 +70,9 @@ index b381f84..dd74465 100644
  }
  
  void SdlPad::scan_gamepads() {
++#if defined(__ANDROID__)
++    ensure_android_gamepad_mappings();
++#endif
+     int count = 0;
+     SDL_JoystickID *ids = SDL_GetGamepads(&count);
+     if (ids != nullptr) {
