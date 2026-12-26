@@ -1,29 +1,8 @@
 diff --git a/host/shell/sdl_pad.cpp b/host/shell/sdl_pad.cpp
-index b381f84..32b9ea3 100644
+index b381f84..080f2b3 100644
 --- a/host/shell/sdl_pad.cpp
 +++ b/host/shell/sdl_pad.cpp
-@@ -46,6 +46,20 @@ static_assert(static_cast<int>(GamepadAxis::LeftTrigger) == SDL_GAMEPAD_AXIS_LEF
- static_assert(static_cast<int>(GamepadAxis::RightTrigger) == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
- static_assert(kGamepadAxes == SDL_GAMEPAD_AXIS_COUNT);
- 
-+#if defined(__ANDROID__)
-+void ensure_android_gamepad_mappings() {
-+    static bool added = false;
-+    if (added) return;
-+    added = true;
-+    constexpr const char *kRetrogameJoypad =
-+        "0500f3dc4b48000001110000ffff3f00,retrogame_joypad,a:b0,b:b1,x:b2,y:b3,back:b4,guide:b5,start:b6,"
-+        "leftstick:b7,rightstick:b8,leftshoulder:b9,rightshoulder:b10,dpup:-a7,dpdown:+a7,dpleft:-a6,"
-+        "dpright:+a6,leftx:a0,lefty:a1,rightx:a2,righty:a3,lefttrigger:a4,righttrigger:a5,platform:Android,";
-+    if (SDL_AddGamepadMapping(kRetrogameJoypad) < 0)
-+        std::cout << "[pad] SDL_AddGamepadMapping failed: " << SDL_GetError() << "\n";
-+}
-+#endif
-+
- void read_gamepad(SDL_Gamepad *device, PadState &pad, int &analog_x, int &analog_y) {
-     read_gamepad(
-         [device](GamepadButton button) { return SDL_GetGamepadButton(device, static_cast<SDL_GamepadButton>(button)); },
-@@ -55,9 +69,31 @@ void read_gamepad(SDL_Gamepad *device, PadState &pad, int &analog_x, int &analog
+@@ -55,6 +55,15 @@ void read_gamepad(SDL_Gamepad *device, PadState &pad, int &analog_x, int &analog
                  1.0f);
          },
          pad, analog_x, analog_y);
@@ -36,26 +15,10 @@ index b381f84..32b9ea3 100644
 +        if ((hat & SDL_HAT_DOWN) != 0) pad.buttons |= 0x0040u;
 +        if ((hat & SDL_HAT_LEFT) != 0) pad.buttons |= 0x0080u;
 +    }
-+#if defined(__ANDROID__)
-+    if (SDL_GetNumJoystickAxes(joy) >= 8) {
-+        const Sint16 hat_x = SDL_GetJoystickAxis(joy, 6);
-+        const Sint16 hat_y = SDL_GetJoystickAxis(joy, 7);
-+        if (hat_x < -16000) pad.buttons |= 0x0080u;
-+        if (hat_x > 16000) pad.buttons |= 0x0020u;
-+        if (hat_y < -16000) pad.buttons |= 0x0010u;
-+        if (hat_y > 16000) pad.buttons |= 0x0040u;
-+    }
-+#endif
  }
  
  void SdlPad::open_gamepad(SDL_JoystickID id) {
-+#if defined(__ANDROID__)
-+    ensure_android_gamepad_mappings();
-+#endif
-     if (gamepad != nullptr) {
-         // The virtual pad of <prefix>_INPUT_SCRIPT takes over from a real
-         // one, so a controller within reach does not steal a scripted run.
-@@ -95,9 +131,20 @@ void SdlPad::open_gamepad(SDL_JoystickID id) {
+@@ -95,6 +104,14 @@ void SdlPad::open_gamepad(SDL_JoystickID id) {
                    : tuning.right_stick_mode == settings::RightStick::Camera ? "as camera"
                                                                              : "off")
                << "\n";
@@ -70,9 +33,38 @@ index b381f84..32b9ea3 100644
  }
  
  void SdlPad::scan_gamepads() {
+@@ -196,6 +213,34 @@ void SdlPad::sample(bool focused, bool mouse_captured, std::uint32_t mouse_butto
+     }
+     suppressed_buttons &= next.buttons;
+     next.buttons &= ~suppressed_buttons;
 +#if defined(__ANDROID__)
-+    ensure_android_gamepad_mappings();
++    static std::uint32_t last_raw_buttons = ~0u;
++    static std::uint32_t last_psp_buttons = ~0u;
++    std::uint32_t raw_buttons = 0u;
++    if (gamepad != nullptr) {
++        if (SDL_Joystick *joy = SDL_GetGamepadJoystick(gamepad); joy != nullptr) {
++            const int buttons = std::min(SDL_GetNumJoystickButtons(joy), 19);
++            for (int i = 0; i < buttons; ++i)
++                if (SDL_GetJoystickButton(joy, i)) raw_buttons |= 1u << static_cast<unsigned>(i);
++        }
++    }
++    if (raw_buttons != last_raw_buttons || next.buttons != last_psp_buttons) {
++        last_raw_buttons = raw_buttons;
++        last_psp_buttons = next.buttons;
++        std::cout << "[pad-raw] raw_buttons=0x" << std::hex << raw_buttons << " psp_buttons=0x" << next.buttons
++                  << std::dec << " game_input=" << game_input << " focused=" << focused;
++        if (gamepad != nullptr) {
++            if (SDL_Joystick *joy = SDL_GetGamepadJoystick(gamepad); joy != nullptr) {
++                const int axes = SDL_GetNumJoystickAxes(joy);
++                for (int i = 0; i < axes; ++i) {
++                    const int v = static_cast<int>(SDL_GetJoystickAxis(joy, i));
++                    if (std::abs(v) > 16000) std::cout << " a" << i << '=' << v;
++                }
++            }
++        }
++        std::cout << '\n';
++    }
 +#endif
-     int count = 0;
-     SDL_JoystickID *ids = SDL_GetGamepads(&count);
-     if (ids != nullptr) {
+     if (pad_tuning().trace && (next.buttons != pad.buttons || next.analog_x != pad.analog_x ||
+                                next.analog_y != pad.analog_y || next.right_x != pad.right_x ||
+                                next.right_y != pad.right_y)) {
