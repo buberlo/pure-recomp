@@ -79,7 +79,7 @@ Thread affinity pins the game thread to every CPU that shares the highest `cpuin
 
 ## Mali-G52 / Vulkan notes
 
-PortableKit already gates optional device features (`dualSrcBlend`, `samplerAnisotropy`, `depthClamp`, `shaderClipDistance`, `robustBufferAccess`) on `VkPhysicalDeviceFeatures`. Line width stays 1.0 (no `wideLines`). Android adds rotate shaders for swapchain pre-rotation. No geometry shaders are used.
+On Android, `dualSrcBlend` and `robustBufferAccess` stay off (Mali-G52 crashes in `cmpbe_v2_compile_multiple_shaders` when dual-source fragment outputs or some robustness lowerings are used). The GE fragment shader is compiled twice at build time on desktop and once on Android (`PORTABLEKIT_NO_DUAL_SOURCE_OUTPUT`, no `location 0 index 1` output). Other features still gate on `VkPhysicalDeviceFeatures` (`samplerAnisotropy`, `depthClamp`, `shaderClipDistance`). GE SPIR-V on Android uses `glslangValidator --target-env vulkan1.1 -Os`. Line width stays 1.0. Rotate shaders handle swapchain pre-rotation. No geometry shaders.
 
 ## Project layout
 
@@ -90,6 +90,7 @@ PortableKit already gates optional device features (`dualSrcBlend`, `samplerAnis
 | `tools/build_android.sh` | Vendor setup, SDL3 fetch, codegen hook, Gradle assemble |
 | `patches/0039-android-sdl-vulkan-discovery.patch` | SDL/Vulkan discovery for NDK Gradle builds |
 | `patches/0040-android-thread-affinity-sched.patch` | JNI library packaging + big-core affinity |
+| `patches/0041-android-mali-vulkan-shaders.patch` | Mali-safe GE shaders and Vulkan feature gating |
 
 ## macOS example (Konrad’s MBP)
 
