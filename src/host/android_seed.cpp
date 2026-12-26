@@ -1,5 +1,6 @@
 #if defined(PORTABLEKIT_ANDROID_APP)
 
+#include "android_seed.hpp"
 #include "install/installer.hpp"
 #include "install/user_data.hpp"
 #include "profile.hpp"
@@ -56,6 +57,20 @@ std::filesystem::path find_iso() {
 }
 
 } // namespace
+
+void seed_default_settings() {
+    std::error_code ec;
+    const std::filesystem::path data_dir = portablekit::install::user_data_directory();
+    const std::filesystem::path settings_path = data_dir / portablekit::install::kSettingsFile;
+    if (std::filesystem::exists(settings_path, ec)) return;
+    portablekit::install::SettingsEntries entries;
+    entries["video.internal_scale"] = "2";
+    entries["video.frame_rate"] = "60";
+    entries["video.frame_rate_auto"] = "0";
+    entries["game.sixty_fps"] = "1";
+    entries["game.texture_detail"] = "0";
+    portablekit::install::write_settings_file(data_dir, entries);
+}
 
 std::optional<std::filesystem::path> discovered_iso() {
     namespace install = portablekit::install;

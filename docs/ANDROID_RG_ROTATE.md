@@ -72,10 +72,15 @@ Use a release build signed with your own key for updates that keep saves.
 | Renderer | Vulkan (default) |
 | Aspect | Fill (square panel) |
 | Display rate | Display |
-| Internal scale | Auto |
+| Internal scale | 2× (seeded on first run) |
+| Frame rate | 60 fps, auto throttle off |
+| 30 fps modes | 60 fps |
+| Texture detail | Original |
 | Performance overlay | Off on 2.5 GB RAM |
 
-Thread affinity pins the game thread to every CPU that shares the highest `cpuinfo_max_freq` (on the RG Rotate’s T618, the two A75 cores). Set `NO_BIG_CORE_AFFINITY=1` to disable.
+The game pthread calls `sched_setaffinity` on the highest-`cpuinfo_max_freq` CPUs at `run_game` startup (T618: Cortex-A75 cores 6–7). Set `NO_BIG_CORE_AFFINITY=1` to disable.
+
+`VkPipelineCache` is on (`files/pipeline_cache.bin` under internal storage). Depth GPU→CPU readback is off by default (`PURE_NO_DEPTH_READBACK=1` from the Android entry).
 
 ## Mali-G52 / Vulkan notes
 
@@ -91,9 +96,10 @@ On Android, `dualSrcBlend` and `robustBufferAccess` stay off (Mali-G52 crashes i
 | `patches/0039-android-sdl-vulkan-discovery.patch` | SDL/Vulkan discovery for NDK Gradle builds |
 | `patches/0040-android-thread-affinity-sched.patch` | JNI library packaging + big-core affinity |
 | `patches/0041-android-mali-vulkan-shaders.patch` | Mali-safe GE shaders and Vulkan feature gating |
-| `patches/0042-android-mali-bifrost-fixes.patch` | Bifrost shader UBO match, alpha-test variants, no IDVS raw path |
+| `patches/0042-android-mali-bifrost-fixes.patch` | Bifrost shaders, pipeline cache, no IDVS raw path |
 | `patches/0043-android-gamepad-hat-dpad.patch` | Hat/stick D-pad → PSP menu bits in `sdl_pad.cpp` |
-| `patches/0044-android-gamepad-input.patch` | SDL motion source fix (`GameActivity`), background joystick events |
+| `patches/0044-android-gamepad-input.patch` | Gamepad input path, depth readback off, affinity, settings seed hook |
+| `src/host/android_seed.cpp` | Fresh `settings.ini` defaults; ISO discovery on first install |
 
 ## macOS example (Konrad’s MBP)
 

@@ -7,6 +7,7 @@
 
 namespace pure::android {
 
+void seed_default_settings();
 std::optional<std::filesystem::path> discovered_iso();
 
 }

@@ -277,16 +277,6 @@ index b3bb2de..27027ae 100644
  #endif
  
      VkDescriptorSetLayoutBinding binding{};
-@@ -4889,6 +4897,9 @@ VkDescriptorSet VulkanRenderer::Impl::framebuffer_descriptor(Target &target, boo
- }
- 
- void VulkanRenderer::Impl::load_pipeline_cache() {
-+#if defined(__ANDROID__)
-+    return;
-+#endif
-     if (portablekit::env("NO_PIPELINE_CACHE") != nullptr) {
-         std::cout << "[render] pipeline cache off (" << portablekit::env_name("NO_PIPELINE_CACHE") << ")\n";
-         return;
 @@ -5161,7 +5172,15 @@ VkPipeline VulkanRenderer::Impl::create_pipeline(const PipelineKey &key) const {
      stages[0].pName = "main";
      stages[1] = stages[0];
@@ -345,20 +335,6 @@ index b3bb2de..27027ae 100644
  
      VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
      info.stageCount = static_cast<std::uint32_t>(stages.size());
-@@ -5300,7 +5315,12 @@ VkPipeline VulkanRenderer::Impl::create_pipeline(const PipelineKey &key) const {
-     info.layout = pipeline_layout;
-     info.renderPass = render_pass;
-     VkPipeline pipeline{};
--    if (vkCreateGraphicsPipelines(device, pipeline_cache, 1u, &info, nullptr, &pipeline) != VK_SUCCESS)
-+#if defined(__ANDROID__)
-+    const VkPipelineCache create_cache = VK_NULL_HANDLE;
-+#else
-+    const VkPipelineCache create_cache = pipeline_cache;
-+#endif
-+    if (vkCreateGraphicsPipelines(device, create_cache, 1u, &info, nullptr, &pipeline) != VK_SUCCESS)
-         return VK_NULL_HANDLE;
-     return pipeline;
- }
 @@ -6016,6 +6036,9 @@ void VulkanRenderer::upload_frame(std::uint32_t display_address, const std::uint
  
  bool VulkanRenderer::gpu_decode() const {
