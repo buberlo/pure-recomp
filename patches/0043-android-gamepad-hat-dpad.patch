@@ -1,8 +1,8 @@
 diff --git a/host/shell/sdl_pad.cpp b/host/shell/sdl_pad.cpp
-index b381f84..080f2b3 100644
+index b381f84..b339552 100644
 --- a/host/shell/sdl_pad.cpp
 +++ b/host/shell/sdl_pad.cpp
-@@ -55,6 +55,15 @@ void read_gamepad(SDL_Gamepad *device, PadState &pad, int &analog_x, int &analog
+@@ -55,6 +55,21 @@ void read_gamepad(SDL_Gamepad *device, PadState &pad, int &analog_x, int &analog
                  1.0f);
          },
          pad, analog_x, analog_y);
@@ -15,10 +15,16 @@ index b381f84..080f2b3 100644
 +        if ((hat & SDL_HAT_DOWN) != 0) pad.buttons |= 0x0040u;
 +        if ((hat & SDL_HAT_LEFT) != 0) pad.buttons |= 0x0080u;
 +    }
++#if defined(__ANDROID__)
++    if (analog_y < -64) pad.buttons |= 0x0010u;
++    if (analog_x > 64) pad.buttons |= 0x0020u;
++    if (analog_y > 64) pad.buttons |= 0x0040u;
++    if (analog_x < -64) pad.buttons |= 0x0080u;
++#endif
  }
  
  void SdlPad::open_gamepad(SDL_JoystickID id) {
-@@ -95,6 +104,14 @@ void SdlPad::open_gamepad(SDL_JoystickID id) {
+@@ -95,6 +110,14 @@ void SdlPad::open_gamepad(SDL_JoystickID id) {
                    : tuning.right_stick_mode == settings::RightStick::Camera ? "as camera"
                                                                              : "off")
                << "\n";
@@ -33,38 +39,3 @@ index b381f84..080f2b3 100644
  }
  
  void SdlPad::scan_gamepads() {
-@@ -196,6 +213,34 @@ void SdlPad::sample(bool focused, bool mouse_captured, std::uint32_t mouse_butto
-     }
-     suppressed_buttons &= next.buttons;
-     next.buttons &= ~suppressed_buttons;
-+#if defined(__ANDROID__)
-+    static std::uint32_t last_raw_buttons = ~0u;
-+    static std::uint32_t last_psp_buttons = ~0u;
-+    std::uint32_t raw_buttons = 0u;
-+    if (gamepad != nullptr) {
-+        if (SDL_Joystick *joy = SDL_GetGamepadJoystick(gamepad); joy != nullptr) {
-+            const int buttons = std::min(SDL_GetNumJoystickButtons(joy), 19);
-+            for (int i = 0; i < buttons; ++i)
-+                if (SDL_GetJoystickButton(joy, i)) raw_buttons |= 1u << static_cast<unsigned>(i);
-+        }
-+    }
-+    if (raw_buttons != last_raw_buttons || next.buttons != last_psp_buttons) {
-+        last_raw_buttons = raw_buttons;
-+        last_psp_buttons = next.buttons;
-+        std::cout << "[pad-raw] raw_buttons=0x" << std::hex << raw_buttons << " psp_buttons=0x" << next.buttons
-+                  << std::dec << " game_input=" << game_input << " focused=" << focused;
-+        if (gamepad != nullptr) {
-+            if (SDL_Joystick *joy = SDL_GetGamepadJoystick(gamepad); joy != nullptr) {
-+                const int axes = SDL_GetNumJoystickAxes(joy);
-+                for (int i = 0; i < axes; ++i) {
-+                    const int v = static_cast<int>(SDL_GetJoystickAxis(joy, i));
-+                    if (std::abs(v) > 16000) std::cout << " a" << i << '=' << v;
-+                }
-+            }
-+        }
-+        std::cout << '\n';
-+    }
-+#endif
-     if (pad_tuning().trace && (next.buttons != pad.buttons || next.analog_x != pad.analog_x ||
-                                next.analog_y != pad.analog_y || next.right_x != pad.right_x ||
-                                next.right_y != pad.right_y)) {

@@ -10,7 +10,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
-import android.util.Log;
 import android.view.DisplayCutout;
 import android.view.InputDevice;
 import android.view.KeyEvent;
@@ -28,7 +27,6 @@ public class GameActivity extends SDLActivity {
     private static final Object sPickLock = new Object();
     private static boolean sPickDone;
     private static String sPickResult;
-    private static int sPureInputLogCount = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -50,12 +48,6 @@ public class GameActivity extends SDLActivity {
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
-        if (sPureInputLogCount < 10) {
-            Log.i("PureInput",
-                "motion action=" + event.getActionMasked() + " device=" + event.getDeviceId() + " source=0x"
-                    + Integer.toHexString(event.getSource()));
-            sPureInputLogCount++;
-        }
         int src = event.getSource();
         if ((src & InputDevice.SOURCE_CLASS_JOYSTICK) != 0
                 || (src & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD) {
@@ -66,12 +58,6 @@ public class GameActivity extends SDLActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        if (sPureInputLogCount < 10) {
-            Log.i("PureInput",
-                "key action=" + event.getAction() + " code=" + event.getKeyCode() + " device=" + event.getDeviceId()
-                    + " source=0x" + Integer.toHexString(event.getSource()));
-            sPureInputLogCount++;
-        }
         if (mSurface != null && SDLControllerManager.isDeviceSDLJoystick(event.getDeviceId())) {
             int action = event.getAction();
             if (action == KeyEvent.ACTION_DOWN || action == KeyEvent.ACTION_UP) {
