@@ -1,8 +1,8 @@
 diff --git a/cmake/PortableKit.cmake b/cmake/PortableKit.cmake
-index a3c7b35..8b637a8 100644
+index a3c7b35..dd9569a 100644
 --- a/cmake/PortableKit.cmake
 +++ b/cmake/PortableKit.cmake
-@@ -343,12 +343,14 @@ function(portablekit_add_game target)
+@@ -343,21 +343,29 @@ function(portablekit_add_game target)
              set(shader_inc "${CMAKE_CURRENT_BINARY_DIR}/generated_shaders/ge_shaders.inc")
              set(shaders
                  "kGeVertexShader=${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
@@ -21,6 +21,43 @@ index a3c7b35..8b637a8 100644
              endif()
              if(ANDROID)
                  list(APPEND shaders
+                     "kRotateVertexShader=${PORTABLEKIT_ROOT}/host/gpu/shaders/rotate.vert"
+                     "kRotateFragmentShader=${PORTABLEKIT_ROOT}/host/gpu/shaders/rotate.frag")
+             endif()
+-            set(shader_sources ${shaders})
+-            list(TRANSFORM shader_sources REPLACE "^[A-Za-z]+=([A-Z_,]+@)?" "")
+-            list(REMOVE_DUPLICATES shader_sources)
++            set(shader_depends
++                "${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
++                "${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag"
++                "${PORTABLEKIT_ROOT}/tools/embed_shaders.py")
++            if(ANDROID)
++                list(APPEND shader_depends
++                    "${PORTABLEKIT_ROOT}/host/gpu/shaders/rotate.vert"
++                    "${PORTABLEKIT_ROOT}/host/gpu/shaders/rotate.frag")
++            endif()
+             set(shader_embed_command
+                 "${Python3_EXECUTABLE}" "${PORTABLEKIT_ROOT}/tools/embed_shaders.py" "${PORTABLEKIT_GLSLANG}" "${shader_inc}"
+                 ${shaders})
+@@ -367,16 +375,14 @@ function(portablekit_add_game target)
+                     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated_shaders"
+                     COMMAND ${CMAKE_COMMAND} -E env "PORTABLEKIT_GLSLANG_FLAGS=--target-env vulkan1.1 -Os"
+                             ${shader_embed_command}
+-                    DEPENDS ${shader_sources}
+-                            "${PORTABLEKIT_ROOT}/tools/embed_shaders.py"
++                    DEPENDS ${shader_depends}
+                     COMMENT "Compiling GE shaders to SPIR-V")
+             else()
+                 add_custom_command(
+                     OUTPUT "${shader_inc}"
+                     COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated_shaders"
+                     COMMAND ${shader_embed_command}
+-                    DEPENDS ${shader_sources}
+-                            "${PORTABLEKIT_ROOT}/tools/embed_shaders.py"
++                    DEPENDS ${shader_depends}
+                     COMMENT "Compiling GE shaders to SPIR-V")
+             endif()
+             add_custom_target(${target}_shaders DEPENDS "${shader_inc}")
 diff --git a/host/gpu/shaders/ge.frag b/host/gpu/shaders/ge.frag
 index 6d4e3d2..cec028c 100644
 --- a/host/gpu/shaders/ge.frag
