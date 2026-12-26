@@ -88,6 +88,7 @@ Kinds: Layout constant, Bug, Missing feature, Tooling, Speed, Behaviour, Fidelit
 | 0040-android-thread-affinity-sched | Android RG Rotate | Packaging | candidate | Copies `libSDL3.so` and bundled FFmpeg next to `libmain.so` for the APK; pins the game thread to every CPU whose `cpuinfo_max_freq` matches the maximum (big cores on heterogeneous SoCs) unless `NO_BIG_CORE_AFFINITY` is set. |
 | 0041-android-mali-vulkan-shaders | Android RG Rotate | Bug fix | candidate | Mali Bifrost (`cmpbe_v2_compile_multiple_shaders` on first draw): GE plain fragment shader built with `PORTABLEKIT_NO_DUAL_SOURCE_OUTPUT` instead of SPIR-V decoration edits; Android skips `dualSrcBlend` and `robustBufferAccess`; Android GE SPIR-V compiled with `glslangValidator --target-env vulkan1.1 -Os`. |
 | 0042-android-mali-bifrost-fixes | Android RG Rotate | Bug fix | candidate | Mali Bifrost `cmpbe_v2` follow-up: static `GE_ALPHA_TEST` fragment variants; matching `Environment` UBO in `ge.frag`; Android no GPU raw vertices and null pipeline cache; Android `ge.vert` built with `PORTABLEKIT_NO_CLIP_DISTANCE` (no `shaderClipDistance` SPIR-V); explicit shader `DEPENDS` paths. |
+| 0043-android-gamepad-hat-dpad | Android RG Rotate | Behaviour | candidate | `retrogame_joypad` D-pad on Hat 0 (`HAT_X`/`HAT_Y`): OR `SDL_GetJoystickHat` into PSP pad bits in `read_gamepad`; log SDL gamepad mapping and joystick button/axis/hat counts on connect. |
 
 ## What each patch does
 The paragraphs are the rows the old patches had, edited only where they named each other.
