@@ -1,0 +1,41 @@
+diff --git a/host/shell/sdl_pad.cpp b/host/shell/sdl_pad.cpp
+index b381f84..b339552 100644
+--- a/host/shell/sdl_pad.cpp
++++ b/host/shell/sdl_pad.cpp
+@@ -55,6 +55,21 @@ void read_gamepad(SDL_Gamepad *device, PadState &pad, int &analog_x, int &analog
+                 1.0f);
+         },
+         pad, analog_x, analog_y);
++    SDL_Joystick *joy = SDL_GetGamepadJoystick(device);
++    if (joy == nullptr) return;
++    if (SDL_GetNumJoystickHats(joy) > 0) {
++        const Uint8 hat = SDL_GetJoystickHat(joy, 0);
++        if ((hat & SDL_HAT_UP) != 0) pad.buttons |= 0x0010u;
++        if ((hat & SDL_HAT_RIGHT) != 0) pad.buttons |= 0x0020u;
++        if ((hat & SDL_HAT_DOWN) != 0) pad.buttons |= 0x0040u;
++        if ((hat & SDL_HAT_LEFT) != 0) pad.buttons |= 0x0080u;
++    }
++#if defined(__ANDROID__)
++    if (analog_y < -64) pad.buttons |= 0x0010u;
++    if (analog_x > 64) pad.buttons |= 0x0020u;
++    if (analog_y > 64) pad.buttons |= 0x0040u;
++    if (analog_x < -64) pad.buttons |= 0x0080u;
++#endif
+ }
+ 
+ void SdlPad::open_gamepad(SDL_JoystickID id) {
+@@ -95,6 +110,14 @@ void SdlPad::open_gamepad(SDL_JoystickID id) {
+                   : tuning.right_stick_mode == settings::RightStick::Camera ? "as camera"
+                                                                             : "off")
+               << "\n";
++    if (char *mapping = SDL_GetGamepadMapping(device); mapping != nullptr) {
++        std::cout << "[pad] mapping " << mapping << "\n";
++        SDL_free(mapping);
++    }
++    if (SDL_Joystick *joy = SDL_GetGamepadJoystick(device); joy != nullptr) {
++        std::cout << "[pad] joystick buttons=" << SDL_GetNumJoystickButtons(joy)
++                  << " axes=" << SDL_GetNumJoystickAxes(joy) << " hats=" << SDL_GetNumJoystickHats(joy) << "\n";
++    }
+ }
+ 
+ void SdlPad::scan_gamepads() {

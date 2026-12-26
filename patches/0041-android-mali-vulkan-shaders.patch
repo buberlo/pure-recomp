@@ -1,0 +1,166 @@
+diff --git a/cmake/PortableKit.cmake b/cmake/PortableKit.cmake
+index bd54651..a3c7b35 100644
+--- a/cmake/PortableKit.cmake
++++ b/cmake/PortableKit.cmake
+@@ -345,9 +345,12 @@ function(portablekit_add_game target)
+                 "kGeVertexShader=${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
+                 "kGeRawVertexShader=GE_RAW_VERTICES@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
+                 "kGeCheckVertexShader=GE_RAW_VERTICES,GE_CHECK_DECODE@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.vert"
+-                "kGeFragmentShader=${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag")
++                "kGePlainFragmentShader=PORTABLEKIT_NO_DUAL_SOURCE_OUTPUT@${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag")
++            if(NOT ANDROID)
++                list(APPEND shaders
++                    "kGeFragmentShader=${PORTABLEKIT_ROOT}/host/gpu/shaders/ge.frag")
++            endif()
+             if(ANDROID)
+-                # Pre-rotation of the finished frame for a display turned sideways.
+                 list(APPEND shaders
+                     "kRotateVertexShader=${PORTABLEKIT_ROOT}/host/gpu/shaders/rotate.vert"
+                     "kRotateFragmentShader=${PORTABLEKIT_ROOT}/host/gpu/shaders/rotate.frag")
+@@ -355,14 +358,27 @@ function(portablekit_add_game target)
+             set(shader_sources ${shaders})
+             list(TRANSFORM shader_sources REPLACE "^[A-Za-z]+=([A-Z_,]+@)?" "")
+             list(REMOVE_DUPLICATES shader_sources)
+-            add_custom_command(
+-                OUTPUT "${shader_inc}"
+-                COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated_shaders"
+-                COMMAND "${Python3_EXECUTABLE}" "${PORTABLEKIT_ROOT}/tools/embed_shaders.py" "${PORTABLEKIT_GLSLANG}" "${shader_inc}"
+-                        ${shaders}
+-                DEPENDS ${shader_sources}
+-                        "${PORTABLEKIT_ROOT}/tools/embed_shaders.py"
+-                COMMENT "Compiling GE shaders to SPIR-V")
++            set(shader_embed_command
++                "${Python3_EXECUTABLE}" "${PORTABLEKIT_ROOT}/tools/embed_shaders.py" "${PORTABLEKIT_GLSLANG}" "${shader_inc}"
++                ${shaders})
++            if(ANDROID)
++                add_custom_command(
++                    OUTPUT "${shader_inc}"
++                    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated_shaders"
++                    COMMAND ${CMAKE_COMMAND} -E env "PORTABLEKIT_GLSLANG_FLAGS=--target-env vulkan1.1 -Os"
++                            ${shader_embed_command}
++                    DEPENDS ${shader_sources}
++                            "${PORTABLEKIT_ROOT}/tools/embed_shaders.py"
++                    COMMENT "Compiling GE shaders to SPIR-V")
++            else()
++                add_custom_command(
++                    OUTPUT "${shader_inc}"
++                    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated_shaders"
++                    COMMAND ${shader_embed_command}
++                    DEPENDS ${shader_sources}
++                            "${PORTABLEKIT_ROOT}/tools/embed_shaders.py"
++                    COMMENT "Compiling GE shaders to SPIR-V")
++            endif()
+             add_custom_target(${target}_shaders DEPENDS "${shader_inc}")
+             _portablekit_prefix(renderer_sources "${PORTABLEKIT_ROOT}" ${PORTABLEKIT_RENDERER_SOURCES})
+             message(STATUS "${target}: Vulkan renderer enabled")
+diff --git a/host/gpu/shaders/ge.frag b/host/gpu/shaders/ge.frag
+index 6efa705..6d4e3d2 100644
+--- a/host/gpu/shaders/ge.frag
++++ b/host/gpu/shaders/ge.frag
+@@ -7,12 +7,11 @@ layout(location = 3) in float frag_fog;
+ layout(location = 4) flat in vec4 frag_uv_rect;
+ layout(location = 5) in float frag_q;
+ layout(location = 0) out vec4 out_color;
+-// The fragment's own alpha, for dual-source blending: when the target's alpha
+-// receives the stencil value instead, a colour blend that reads the source
+-// alpha reads it here (SRC1_ALPHA). Pipelines that do not blend with it use a
+-// copy of this shader with the output moved to location 1, where no
+-// attachment takes it (without_dual_source in vulkan_renderer.cpp).
++#ifdef PORTABLEKIT_NO_DUAL_SOURCE_OUTPUT
++layout(location = 1) out vec4 out_source_alpha;
++#else
+ layout(location = 0, index = 1) out vec4 out_source_alpha;
++#endif
+ 
+ layout(set = 0, binding = 0) uniform sampler2D guest_texture;
+ 
+diff --git a/host/gpu/vulkan_renderer.cpp b/host/gpu/vulkan_renderer.cpp
+index cecb098..b3bb2de 100644
+--- a/host/gpu/vulkan_renderer.cpp
++++ b/host/gpu/vulkan_renderer.cpp
+@@ -468,39 +468,6 @@ bool blend_reads_destination_alpha(const PipelineKey &key) {
+            (reads(key.source_factor) || reads(key.destination_factor));
+ }
+ 
+-// The fragment shader as compiled writes the fragment's alpha to a second
+-// output, location 0 index 1, for dual-source blending, which a pipeline may
+-// only use with the dualSrcBlend feature. Every other pipeline uses this
+-// copy, whose second output is moved to location 1 index 0: no attachment
+-// takes it there, so its writes are dropped. Decorations are edited in place
+-// (OpDecorate <id> Index 1 and <id> Location 0); nothing is added.
+-std::vector<std::uint32_t> without_dual_source(const std::uint32_t *code, std::size_t bytes) {
+-    std::vector<std::uint32_t> words(code, code + bytes / 4u);
+-    constexpr std::uint32_t kOpDecorate = 71u;
+-    constexpr std::uint32_t kLocation = 30u;
+-    constexpr std::uint32_t kIndex = 32u;
+-    const auto each_decoration = [&](const auto &visit) {
+-        for (std::size_t i = 5u; i < words.size();) {
+-            const std::uint32_t count = words[i] >> 16u;
+-            if (count == 0u || i + count > words.size()) break;
+-            if ((words[i] & 0xFFFFu) == kOpDecorate && count == 4u) visit(&words[i]);
+-            i += count;
+-        }
+-    };
+-    std::uint32_t output = 0u;
+-    each_decoration([&](std::uint32_t *op) {
+-        if (op[2] == kIndex && op[3] == 1u) {
+-            output = op[1];
+-            op[3] = 0u;
+-        }
+-    });
+-    if (output != 0u)
+-        each_decoration([&](std::uint32_t *op) {
+-            if (op[1] == output && op[2] == kLocation) op[3] = 1u;
+-        });
+-    return words;
+-}
+-
+ // Whether the colour blend reads the fragment's alpha (SA, 1-SA and the
+ // doubled forms), so the fragment cannot hand over the stencil value as its
+ // alpha instead.
+@@ -2463,14 +2430,14 @@ bool VulkanRenderer::initialize(const RendererConfig &config, std::string &error
+     // vertex shader reads, a uniform) return zeros or stay within the buffer
+     // instead of reading whatever memory follows it, which on some GPUs can
+     // fault or hang. <prefix>_NO_ROBUST_BUFFERS leaves it off, as before.
++#if !defined(__ANDROID__)
+     if (supported_features.robustBufferAccess == VK_TRUE && portablekit::env("NO_ROBUST_BUFFERS") == nullptr)
+         enabled_features.robustBufferAccess = VK_TRUE;
+-    // A stencil value written as the target's alpha under a colour blend that
+-    // reads the fragment's alpha (kAlphaDual).
+     if (supported_features.dualSrcBlend == VK_TRUE && portablekit::env("NO_DUAL_SOURCE") == nullptr) {
+         enabled_features.dualSrcBlend = VK_TRUE;
+         impl.dual_source = true;
+     }
++#endif
+     // Texture detail's anisotropic sampler (patch 0020, mip_detail_sampler).
+     if (supported_features.samplerAnisotropy == VK_TRUE) {
+         enabled_features.samplerAnisotropy = VK_TRUE;
+@@ -2653,11 +2620,12 @@ bool VulkanRenderer::initialize(const RendererConfig &config, std::string &error
+     } else if (!create_shader(kGeRawVertexShader, sizeof(kGeRawVertexShader), impl.raw_vertex_shader)) {
+         return false;
+     }
+-    const std::vector<std::uint32_t> plain_fragment = without_dual_source(kGeFragmentShader, sizeof(kGeFragmentShader));
+-    if (!create_shader(plain_fragment.data(), plain_fragment.size() * 4u, impl.fragment_shader)) return false;
++    if (!create_shader(kGePlainFragmentShader, sizeof(kGePlainFragmentShader), impl.fragment_shader)) return false;
++#if !defined(__ANDROID__)
+     if (impl.dual_source &&
+         !create_shader(kGeFragmentShader, sizeof(kGeFragmentShader), impl.dual_fragment_shader))
+         return false;
++#endif
+ 
+     VkDescriptorSetLayoutBinding binding{};
+     binding.binding = 0u;
+diff --git a/tools/embed_shaders.py b/tools/embed_shaders.py
+index 170ee9a..cdc892c 100755
+--- a/tools/embed_shaders.py
++++ b/tools/embed_shaders.py
+@@ -20,7 +20,8 @@ def compile_shader(compiler, source, defines):
+     with tempfile.NamedTemporaryFile(suffix=".spv", delete=False) as handle:
+         output = handle.name
+     try:
+-        subprocess.run([compiler, "-V"] + [f"-D{name}" for name in defines] + [source, "-o", output], check=True,
++        extra = os.environ.get("PORTABLEKIT_GLSLANG_FLAGS", "").split()
++        subprocess.run([compiler, "-V"] + extra + [f"-D{name}" for name in defines] + [source, "-o", output], check=True,
+                        capture_output=True)
+         with open(output, "rb") as binary:
+             return binary.read()

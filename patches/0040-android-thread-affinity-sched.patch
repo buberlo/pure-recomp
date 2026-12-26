@@ -1,0 +1,86 @@
+diff --git a/cmake/PortableKit.cmake b/cmake/PortableKit.cmake
+index fb55e67..bd54651 100644
+--- a/cmake/PortableKit.cmake
++++ b/cmake/PortableKit.cmake
+@@ -476,6 +476,16 @@ inline constexpr const char *kBuildLabel = \"${PORTABLEKIT_BUILD_LABEL}\";
+             add_custom_command(TARGET ${target} POST_BUILD
+                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                         "$<TARGET_FILE:SDL3::SDL3-shared>" "$<TARGET_FILE_DIR:${target}>")
++        elseif(ANDROID AND TARGET SDL3::SDL3-shared)
++            add_custom_command(TARGET ${target} POST_BUILD
++                COMMAND ${CMAKE_COMMAND} -E copy_if_different
++                        "$<TARGET_FILE:SDL3::SDL3-shared>" "$<TARGET_FILE_DIR:${target}>")
++            if(PORTABLEKIT_HAS_FFMPEG)
++                add_custom_command(TARGET ${target} POST_BUILD
++                    COMMAND ${CMAKE_COMMAND} -E copy_directory
++                            "${CMAKE_BINARY_DIR}/bin/lib"
++                            "$<TARGET_FILE_DIR:${target}>")
++            endif()
+         endif()
+     endif()
+     target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated_version")
+diff --git a/host/platform/android_app.cpp b/host/platform/android_app.cpp
+index f5c6539..fc333c8 100644
+--- a/host/platform/android_app.cpp
++++ b/host/platform/android_app.cpp
+@@ -12,6 +12,11 @@
+ 
+ #include <pthread.h>
+ 
++#if defined(__ANDROID__)
++#include <sched.h>
++#include <unistd.h>
++#endif
++
+ #include <cstdint>
+ #include <cstdio>
+ #include <filesystem>
+@@ -30,8 +35,48 @@ struct Launch {
+     int result;
+ };
+ 
++#if defined(__ANDROID__)
++void prefer_fast_cpu_affinity() {
++    const long count = sysconf(_SC_NPROCESSORS_CONF);
++    if (count <= 0) return;
++    unsigned long max_khz = 0;
++    bool any_freq = false;
++    for (long cpu = 0; cpu < count; ++cpu) {
++        char path[96];
++        std::snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%ld/cpufreq/cpuinfo_max_freq", cpu);
++        std::ifstream in(path);
++        if (!in) continue;
++        unsigned long khz = 0;
++        in >> khz;
++        if (!in || khz == 0) continue;
++        any_freq = true;
++        if (khz > max_khz) max_khz = khz;
++    }
++    if (!any_freq || max_khz == 0) return;
++    cpu_set_t mask;
++    CPU_ZERO(&mask);
++    int pinned = 0;
++    for (long cpu = 0; cpu < count; ++cpu) {
++        char path[96];
++        std::snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%ld/cpufreq/cpuinfo_max_freq", cpu);
++        std::ifstream in(path);
++        if (!in) continue;
++        unsigned long khz = 0;
++        in >> khz;
++        if (!in || khz != max_khz) continue;
++        CPU_SET(static_cast<int>(cpu), &mask);
++        ++pinned;
++    }
++    if (pinned == 0) return;
++    sched_setaffinity(gettid(), sizeof(mask), &mask);
++}
++#endif
++
+ void *run_game(void *argument) {
+     auto *launch = static_cast<Launch *>(argument);
++#if defined(__ANDROID__)
++    if (portablekit::env("NO_BIG_CORE_AFFINITY") == nullptr) prefer_fast_cpu_affinity();
++#endif
+     launch->result = portablekit_main(launch->argc, launch->argv);
+     return nullptr;
+ }

@@ -1,0 +1,73 @@
+diff --git a/host/gpu/vulkan_renderer.cpp
+index d5c5aa1..9f2bfa8 100644
+--- a/host/gpu/vulkan_renderer.cpp
++++ b/host/gpu/vulkan_renderer.cpp
+@@ -5364,6 +5364,9 @@ bool VulkanRenderer::pump_events() {
+         if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F3 && !event.key.repeat && impl_->overlay_ready)
+             impl_->overlay_visible = !impl_->overlay_visible;
+     }
++#if defined(__ANDROID__)
++    SDL_UpdateJoysticks();
++#endif
+     // Only sample while the window has focus: a key still down when focus is
+     // lost stays down in SDL's snapshot, which the guest sees as a held
+     // direction it can never release.
+@@ -5379,6 +5382,9 @@ void VulkanRenderer::sample_pad() {
+     // and the interface's, wait for the next pump_events(). The keyboard's
+     // and the gamepads' state follow what was pumped.
+     SDL_PumpEvents();
++#if defined(__ANDROID__)
++    SDL_UpdateJoysticks();
++#endif
+     impl_->sample_pad((SDL_GetWindowFlags(impl_->window) & SDL_WINDOW_INPUT_FOCUS) != 0u);
+ }
+ 
+
+diff --git a/host/platform/android_app.cpp
+index fc333c8..8eee234 100644
+--- a/host/platform/android_app.cpp
++++ b/host/platform/android_app.cpp
+@@ -19,12 +19,17 @@
+ 
+ #include <cstdint>
+ #include <cstdio>
++#include <cstdlib>
+ #include <filesystem>
+ #include <fstream>
+ #include <string>
+ 
+ int portablekit_main(int argc, char **argv);
+ 
++namespace pure::android {
++void seed_default_settings();
++}
++
+ namespace {
+ 
+ constexpr std::size_t kGameStackBytes = 64u * 1024u * 1024u;
+@@ -68,7 +73,7 @@ void prefer_fast_cpu_affinity() {
+         ++pinned;
+     }
+     if (pinned == 0) return;
+-    sched_setaffinity(gettid(), sizeof(mask), &mask);
++    sched_setaffinity(0, sizeof(mask), &mask);
+ }
+ #endif
+ 
+@@ -76,6 +81,7 @@ void *run_game(void *argument) {
+     auto *launch = static_cast<Launch *>(argument);
+ #if defined(__ANDROID__)
+     if (portablekit::env("NO_BIG_CORE_AFFINITY") == nullptr) prefer_fast_cpu_affinity();
++    ::pure::android::seed_default_settings();
+ #endif
+     launch->result = portablekit_main(launch->argc, launch->argv);
+     return nullptr;
+@@ -136,6 +142,8 @@ int main(int argc, char *argv[]) {
+     redirect_output();
+     // Back opens the in-game menu instead of leaving the app.
+     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
++    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
++    setenv("PURE_NO_DEPTH_READBACK", "1", 0);
+     unpack_bundled_fonts();
+     Launch launch{argc, argv, 1};
+     pthread_attr_t attributes;
