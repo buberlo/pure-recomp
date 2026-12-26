@@ -92,6 +92,10 @@ On Android, `dualSrcBlend` and `robustBufferAccess` stay off (Mali-G52 crashes i
 | `patches/0040-android-thread-affinity-sched.patch` | JNI library packaging + big-core affinity |
 | `patches/0041-android-mali-vulkan-shaders.patch` | Mali-safe GE shaders and Vulkan feature gating |
 | `patches/0042-android-mali-bifrost-fixes.patch` | Bifrost shader UBO match, alpha-test variants, no IDVS raw path |
+| `patches/0043-android-gamepad-hat-dpad.patch` | Hat D-pad fallback + `[pad-raw]` diagnostics in `sdl_pad.cpp` |
+| `patches/0044-android-gamepad-input.patch` | Background joystick events + `SDL_UpdateJoysticks` on the game thread |
+
+On-device gamepad checks: `adb logcat -s PureInput` (first ten `KeyEvent`/`MotionEvent`s in `GameActivity`) and `PureNative.log` lines tagged `[pad-raw]` (raw SDL joystick buttons vs PSP mapping).
 
 ## macOS example (Konrad’s MBP)
 
