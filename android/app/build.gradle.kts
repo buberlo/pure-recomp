@@ -76,9 +76,10 @@ android {
 val sdl3Root = providers.environmentVariable("SDL3_ROOT").orElse("")
 
 android.sourceSets.named("main") {
-    java.srcDirs(
-        sdl3Root.map { "$it/android-project/app/src/main/java" }.orElse("src/main/java"),
-    )
+    java.srcDirs("src/main/java")
+    if (sdl3Root.isPresent()) {
+        java.srcDir(sdl3Root.map { "$it/android-project/app/src/main/java" })
+    }
     assets.srcDir("src/main/assets")
 }
 
