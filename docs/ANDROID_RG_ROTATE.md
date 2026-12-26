@@ -75,7 +75,7 @@ Use a release build signed with your own key for updates that keep saves.
 | Internal scale | Auto |
 | Performance overlay | Off on 2.5 GB RAM |
 
-Thread affinity pins the game thread to CPU 0–1 (A75). Set `NO_BIG_CORE_AFFINITY=1` to disable.
+Thread affinity pins the game thread to every CPU that shares the highest `cpuinfo_max_freq` (on the RG Rotate’s T618, the two A75 cores). Set `NO_BIG_CORE_AFFINITY=1` to disable.
 
 ## Mali-G52 / Vulkan notes
 

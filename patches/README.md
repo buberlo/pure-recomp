@@ -85,7 +85,7 @@ Kinds: Layout constant, Bug, Missing feature, Tooling, Speed, Behaviour, Fidelit
 | 0036-gpu-choice | (task 506, the planning session, 2026-10-22) | Tooling | candidate | The Vulkan device by choice: `<PREFIX>_GPU` takes `integrated`, `discrete`, an index in the enumeration or part of a device's name, and `[render] device NAME (N found)` names the one used. Unset, the first discrete GPU as before. For trying a laptop's integrated GPU on a desktop that has both (GitHub issue 1). |
 | 0037-perf-log-switch | (task 510) | Tooling | candidate | `<PREFIX>_PERF_LOG=1` prints the per-second `[perf]` line whatever the Performance row says (the overlay keeps following the row, which is not locked). Read once in `end_frame`. Our pure_main.cpp sets it when it sends the output to the log file, so a player's log has the numbers. |
 | 0039-android-sdl-vulkan-discovery | Android RG Rotate | Build | candidate | Treats `SDL3::SDL3-shared` from a CMake subproject as `SDL3::SDL3`, and links `libvulkan.so` from the NDK when `find_package(Vulkan)` does not run. |
-| 0040-android-thread-affinity-sched | Android RG Rotate | Packaging | candidate | Copies `libSDL3.so` and bundled FFmpeg next to `libmain.so` for the APK; pins the game thread to CPU 0–1 with `sched_setaffinity` unless `NO_BIG_CORE_AFFINITY` is set. |
+| 0040-android-thread-affinity-sched | Android RG Rotate | Packaging | candidate | Copies `libSDL3.so` and bundled FFmpeg next to `libmain.so` for the APK; pins the game thread to every CPU whose `cpuinfo_max_freq` matches the maximum (big cores on heterogeneous SoCs) unless `NO_BIG_CORE_AFFINITY` is set. |
 
 ## What each patch does
 The paragraphs are the rows the old patches had, edited only where they named each other.
